@@ -1,5 +1,9 @@
 # DevOps live poll
 
+## Terminal controls
+
+After deploying the updated code, run `node control.js enable` to enable hosted voting, and `node control.js protect` to prevent another vote from a browser that already voted. Enter the presenter password when prompted (it is not echoed). Other commands: `node control.js disable`, `node control.js allow-duplicates`, and `node control.js status`. Set `POLL_URL` to a rehearsal server URL to control a separate instance. Controls reset to the environment defaults on server restart; duplicate protection starts off. Browser identifiers are not identity verification and can be cleared or changed. On Render Free the vote file is ephemeral and votes can be lost on restart or spin-down.
+
 Run a local rehearsal with an isolated database:
 
 ```bash

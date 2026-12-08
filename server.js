@@ -7,6 +7,8 @@ const QRCode = require('qrcode');
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT || 3000);
 const VOTING_ENABLED = process.env.VOTING_ENABLED === 'true';
+let votingEnabled = VOTING_ENABLED;
+let duplicateProtection = false;
 const PUBLIC_POLL_URL = process.env.PUBLIC_POLL_URL || '';
 const PASSWORD = process.env.PRESENTER_PASSWORD || 'devops-demo';
 const SESSION_SECRET = process.env.SESSION_SECRET || 'local-development-secret';
@@ -33,8 +35,8 @@ const server = http.createServer(async (req,res) => {
   if (req.method === 'POST' && url.pathname === '/api/vote') {
     try { const {answer,browserId}=await readJson(req);
       if (!choices.includes(answer) || typeof browserId !== 'string' || browserId.length < 12) return json(res,400,{message:'Choose an answer before submitting.'});
-      if (!VOTING_ENABLED) return json(res,503,{message:'Vote couldn’t be submitted. Please try again.'});
-      const votes=loadVotes(); votes.push({answer,browserId,createdAt:new Date().toISOString()}); saveVotes(votes);
+      if (!votingEnabled) return json(res,503,{message:'Vote couldn’t be submitted. Please try again.'});
+      const votes=loadVotes(); if (duplicateProtection && votes.some(v=>v.browserId===browserId)) return json(res,409,{message:'This browser has already voted.'}); votes.push({answer,browserId,createdAt:new Date().toISOString()}); saveVotes(votes);
       return json(res,201,{message:'Your vote was recorded.'});
     } catch { return json(res,400,{message:'Choose an answer before submitting.'}); }
   }
@@ -45,6 +47,16 @@ const server = http.createServer(async (req,res) => {
     return json(res,200,{ok:true},{'set-cookie':`presenter_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800`});
   }
   if (req.method === 'POST' && url.pathname === '/api/logout') { return json(res,200,{ok:true},{'set-cookie':'presenter_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'}); }
+  if (req.method === 'POST' && url.pathname === '/api/control') {
+    if (!authorized(req)) return json(res,401,{message:'Authentication required.'});
+    const body=await readJson(req).catch(()=>({}));
+    if (!['enable','disable','protect','allow-duplicates','status'].includes(body.action)) return json(res,400,{message:'Unknown action.'});
+    if (body.action==='enable') votingEnabled=true;
+    if (body.action==='disable') votingEnabled=false;
+    if (body.action==='protect') duplicateProtection=true;
+    if (body.action==='allow-duplicates') duplicateProtection=false;
+    return json(res,200,{votingEnabled,duplicateProtection});
+  }
   if (req.method === 'GET' && url.pathname === '/api/results') { if (!authorized(req)) return json(res,401,{message:'Authentication required.'}); return json(res,200,dashboard(loadVotes())); }
   if (req.method === 'GET' && url.pathname === '/api/qr') {
     if (!authorized(req)) return json(res,401,{message:'Authentication required.'});
