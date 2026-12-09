@@ -58,6 +58,12 @@ const server = http.createServer(async (req,res) => {
     return json(res,200,{votingEnabled,duplicateProtection});
   }
   if (req.method === 'GET' && url.pathname === '/api/results') { if (!authorized(req)) return json(res,401,{message:'Authentication required.'}); return json(res,200,dashboard(loadVotes())); }
+  if (req.method === 'POST' && url.pathname === '/api/reset-votes') {
+    if (!authorized(req)) return json(res,401,{message:'Authentication required.'});
+    if (req.headers['x-poll-action'] !== 'reset-votes') return json(res,400,{message:'Invalid request.'});
+    try { saveVotes([]); return json(res,200,{message:'Vote data cleared.'}); }
+    catch { return json(res,500,{message:'Could not clear vote data. Please try again.'}); }
+  }
   if (req.method === 'GET' && url.pathname === '/api/qr') {
     if (!authorized(req)) return json(res,401,{message:'Authentication required.'});
     if (!/^https:\/\//.test(PUBLIC_POLL_URL)) return json(res,200,{configured:false});
