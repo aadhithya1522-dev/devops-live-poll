@@ -13,7 +13,7 @@ const PUBLIC_POLL_URL = process.env.PUBLIC_POLL_URL || '';
 const PASSWORD = process.env.PRESENTER_PASSWORD || 'devops-demo';
 const SESSION_SECRET = process.env.SESSION_SECRET || 'local-development-secret';
 const DB_PATH = path.resolve(process.env.VOTES_DB_PATH || path.join(ROOT, 'data', 'local-votes.json'));
-const choices = ['Software Developer', 'DevOps / Platform Engineer', 'It depends on the work'];
+const choices = ['To decide what should be built', 'To check whether AI’s work is safe', 'To solve problems AI can’t understand', 'The company may need fewer engineers'];
 const sessions = new Map();
 
 function loadVotes() { try { return JSON.parse(fs.readFileSync(DB_PATH, 'utf8')); } catch { return []; } }
@@ -25,7 +25,7 @@ function secureEqual(a,b) { const x=Buffer.from(a), y=Buffer.from(b); return x.l
 function authorized(req) { const token = cookies(req).presenter_session; return token && sessions.get(token) && sessions.get(token) > Date.now(); }
 function contentType(file) { return file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'application/javascript' : 'text/html'; }
 function sendFile(res, file) { const filePath=path.join(ROOT,'public',file); fs.readFile(filePath, (err,data) => { if(err) return json(res,404,{error:'Not found'}); res.writeHead(200,{'content-type':contentType(file)}); res.end(data); }); }
-function dashboard(votes) { const counts=choices.map(choice => votes.filter(v => v.answer===choice).length); const total=votes.length; return { total, choices: choices.map((label,i) => ({label,count:counts[i],percentage:total ? Math.round(counts[i]/total*100) : 0})) }; }
+function dashboard(votes) { const current=votes.filter(v=>choices.includes(v.answer)); const counts=choices.map(choice => current.filter(v => v.answer===choice).length); const total=current.length; return { total, choices: choices.map((label,i) => ({label,count:counts[i],percentage:total ? Math.round(counts[i]/total*100) : 0})) }; }
 
 const server = http.createServer(async (req,res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
@@ -36,7 +36,7 @@ const server = http.createServer(async (req,res) => {
     try { const {answer,browserId}=await readJson(req);
       if (!choices.includes(answer) || typeof browserId !== 'string' || browserId.length < 12) return json(res,400,{message:'Choose an answer before submitting.'});
       if (!votingEnabled) return json(res,503,{message:'Vote couldn’t be submitted. Please try again.'});
-      const votes=loadVotes(); if (duplicateProtection && votes.some(v=>v.browserId===browserId)) return json(res,409,{message:'This browser has already voted.'}); votes.push({answer,browserId,createdAt:new Date().toISOString()}); saveVotes(votes);
+      const votes=loadVotes(); if (duplicateProtection && votes.some(v=>v.browserId===browserId && choices.includes(v.answer))) return json(res,409,{message:'This browser has already voted.'}); votes.push({answer,browserId,createdAt:new Date().toISOString()}); saveVotes(votes);
       return json(res,201,{message:'Your vote was recorded.'});
     } catch { return json(res,400,{message:'Choose an answer before submitting.'}); }
   }
